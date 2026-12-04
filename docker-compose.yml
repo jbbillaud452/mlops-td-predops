@@ -1,0 +1,54 @@
+# docker compose up -d        -> MLflow :5050, Airflow :8080, BentoML :3000
+# docker compose run --rm lab python -m src.train
+x-env: &env
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  BENTOML_HOME: /opt/lab/bentoml
+  BENTO_URL: http://bento:3000
+  TRACE_DIR: /opt/lab/traces
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+  PYTHONWARNINGS: ignore
+
+x-lab: &lab
+  build: .
+  image: td-mlops-lab
+  volumes: [".:/opt/lab"]          # code, data, traces, reports and stores live in the repo folder
+  working_dir: /opt/lab
+  user: "${AIRFLOW_UID:-50000}:0"  # Linux hosts: echo "AIRFLOW_UID=$(id -u)" > .env
+  entrypoint: []
+  environment:
+    <<: *env
+    HOME: /tmp
+    PATH: /opt/lab-venv/bin:/usr/local/bin:/usr/bin:/bin
+
+services:
+  mlflow:
+    <<: *lab
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000 --workers 1
+      --backend-store-uri sqlite:////opt/lab/mlflow/mlflow.db
+      --artifacts-destination /opt/lab/mlflow/artifacts
+      --allowed-hosts "mlflow:5000,localhost:*,127.0.0.1:*"
+    ports: ["5050:5000"]             # 5000 is taken by AirPlay on macOS
+
+  bento:
+    <<: *lab
+    command: bentoml serve src.service:EnergyForecaster --host 0.0.0.0 --port 3000
+    ports: ["3000:3000"]
+
+  airflow:
+    <<: *lab
+    entrypoint: ["/usr/bin/dumb-init", "--", "/entrypoint"]
+    command: standalone
+    ports: ["8080:8080"]
+    depends_on: [mlflow]
+    environment:
+      <<: *env
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/lab/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"  # local lab: no login
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "10"           # pick up new DAG files fast
+
+  lab:                               # one-off commands: docker compose run --rm lab <cmd>
+    <<: *lab
+    profiles: ["cli"]
+    depends_on: [mlflow]
