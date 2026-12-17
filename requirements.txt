@@ -1,7 +1,0 @@
-# ML stack of the lab, installed in its own venv (/opt/lab-venv) next to Airflow.
-pandas==2.3.3        # evidently 0.7 does not support pandas 3 yet
-statsmodels==0.15.0
-mlflow==3.18.0
-evidently==0.7.23
-bentoml==1.4.40
-pytest

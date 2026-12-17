@@ -1,80 +1,60 @@
-# TD MLOps — Energy consumption prediction
+# PredOps — Energy consumption forecasting, MLOps lab
 
-A 1h30 hands-on lab for advanced students: build a small **CI / CD / CT** loop around a
-time-series model, fully local, fully in Docker.
+Forecast the daily peak of electricity consumption in France and keep the forecast reliable over time:
+versioned data, scheduled retraining, model tracking, drift detection and automated deployment.
 
-| Part | Topic | Tools | Time |
-|------|-------|-------|------|
-| 0 | Setup and tour | Docker Compose | 10 min |
-| 1 | Forecasting and experiment tracking | statsmodels ARIMA, MLflow | 20 min |
-| 2 | Orchestration and call tracing | Airflow 3, home-made tracer | 25 min |
-| 3 | Drift simulation and evaluation | Evidently | 20 min |
-| 4 | Continuous training and model promotion | Airflow, MLflow registry, BentoML | 15 min |
+This branch is the student version of the lab. For now it contains **the bootstrap only**: it prepares the
+data and the storage the rest of the lab builds on. The deployment stack (Airflow, MLflow, BentoML,
+Evidently, monitoring) will be added to this branch later. The instructions are in [LAB.md](LAB.md).
 
-The student handout is **[LAB.md](LAB.md)**. Background reading:
-[Airflow](docs/airflow.md) · [Evidently](docs/evidently.md) · [The CI/CD/CT loop](docs/cicdct.md).
-Teachers: expected results and answers are in [docs/instructor_notes.md](docs/instructor_notes.md).
+## Requirements
 
-![CI/CD/CT loop](docs/cicdct_loop.svg)
+- Docker with the compose plugin. On Windows, Docker Desktop with the WSL integration enabled, and the
+  repository cloned inside WSL, not under `/mnt/c`.
+- About 8 GB of RAM for Docker.
+- Network access for the first start: the images and the data are downloaded.
+- Git, and write access to this repository to push your branch.
 
-## Before the lab (teacher and students): build once, ~10 min
-
-The image is large (~2 GB: Airflow plus the ML stack), so build it **before** class, not during.
+## Start
 
 ```bash
-git clone <this repo> && cd TD_MLOps_Prediction
-docker compose build        # pulls apache/airflow and installs the ML stack in a venv
-docker compose up -d        # MLflow, Airflow, BentoML
+git clone https://github.com/jbbillaud452/mlops-td-predops.git
+cd mlops-td-predops
+git switch -c ensta/<your-name>
+./start.sh
 ```
 
-Linux only: run `echo "AIRFLOW_UID=$(id -u)" > .env` first, so the containers can write to the repo folder.
+`start.sh` pulls the images, then runs the bootstrap once (it is skipped on later runs):
 
-| Service | URL | What for |
-|---------|-----|----------|
-| MLflow | http://localhost:5050 | experiments, model registry |
-| Airflow | http://localhost:8080 | DAGs (no login in this local setup) |
-| BentoML | http://localhost:3000 | the served model (Swagger UI) |
+1. a Git repository with DVC is created in the `predops_dvc_data` Docker volume, with a DVC remote on disk;
+2. the daily consumption peak published by RTE is downloaded from ODRÉ (open data, Licence Ouverte 2.0) and
+   versioned with DVC as `data/raw/energy.csv`;
+3. the S3 buckets (`raw`, `dataset`, `preprocessed`, `mlflow-artifacts`) are created in RustFS, and the
+   raw data is copied into `raw`.
 
-One-off commands run in the same image: `docker compose run --rm lab python -m src.train`.
+No account or token is needed. The images are public: they are built by the maintainers' CI and published
+to `ghcr.io/jbbillaud452/mlops-td-predops`. Nothing is built on your machine.
 
-## Repository layout
+## Files
 
-```
-src/
-  data.py        load data, synthetic fallback, drift simulation, data checks
-  train.py       ARIMA fit, metrics, MLflow tracking and registry          (P1)
-  tracer.py      traces every function call and object of a job            (P2)
-  trace_view.py  renders a trace as HTML: lineage graph and call trees     (P2)
-  drift.py       simulates new data, Evidently drift report                (P3)
-  promote.py     champion vs challenger, MLflow alias, BentoML store       (P4)
-  service.py     BentoML service: /forecast, /reload                       (P4)
-dags/
-  energy_training.py   check_data -> train -> trace_report
-  energy_ct.py         ingest -> detect_drift -> retrain -> promote -> smoke_test -> trace_report
-tests/test_lab.py      fast tests run by CI (.github/workflows/ci.yml)
-```
+| Path | Role |
+|------|------|
+| `start.sh` | Entry point: configuration, image pull, bootstrap |
+| `bootstrap/init.sh` | The bootstrap steps |
+| `bootstrap/docker-compose.yml` | The containers used by the bootstrap: RustFS (S3), dataprep, DVC |
+| `deploy/compose/.env.example` | Settings, copied to `deploy/compose/.env` on the first start |
+| `.dvc/dvc_tracking_list.txt` | The paths DVC versions during the lab |
 
-Everything the stack writes stays in the repo folder and is git-ignored: `mlflow/` (tracking DB and
-artifacts), `bentoml/` (model store), `traces/`, `reports/`, `data/incoming.csv`.
-
-## Using the real dataset
-
-Put it in `data/energy.csv` and set `DATE_COL` and `TARGET` at the top of `src/data.py`.
-Hourly data is averaged per day. Until then, a synthetic daily series is used (3 years, trend,
-weekly cycle, temperature effect). The `heatwave` drift needs a `temperature` column.
-
-## Reset
+## Start again from scratch
 
 ```bash
-docker compose down                                    # stop everything
-rm -rf mlflow bentoml traces reports data/incoming.csv # forget all runs and models
+docker volume rm predops_dvc_data predops_s3_data predops_logs_and_reports predops_airflow_vol
+./start.sh
 ```
 
-## Design choices
+## Data
 
-- **One image, two Python environments.** Airflow and MLflow/BentoML/Evidently pin conflicting
-  libraries. The ML stack lives in `/opt/lab-venv` and DAG tasks call it with a `BashOperator`.
-  This is also a discussion point on Airflow's dependency management.
-- **Airflow `standalone`** (SQLite, single container): the lightest Airflow 3 setup. It is not a production topology.
-- **ARIMA from statsmodels**: no extra forecasting framework, and fits take about a second.
-- Pinned to Airflow 3.3.2: newer images use zstd layers that Docker Engine < 23 cannot unpack.
+Daily peak of gross electricity consumption in France, with the daily average and reference
+temperatures, from 2012: RTE, published on ODRÉ
+([pic-journalier-consommation-brute](https://odre.opendatasoft.com/explore/dataset/pic-journalier-consommation-brute/)),
+Licence Ouverte 2.0.

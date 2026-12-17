@@ -222,11 +222,17 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Lab outputs (written by the Docker stack)
-data/incoming.csv
-mlflow/
-mlruns/
-bentoml/
-traces/
-reports/
-logs/
+# Stack MLOps : données (versionnées par DVC dans le volume predops_dvc_data) et fichiers générés
+/data/**
+!/data/**/
+!/data/README.md
+!/data/**/*.dvc
+/mlruns/
+/mlflow/
+/bentoml/
+/traces/
+/reports/
+/training_exports/
+/deploy/airflow/config/
+/deploy/airflow/plugins/
+/deploy/airflow/logs/

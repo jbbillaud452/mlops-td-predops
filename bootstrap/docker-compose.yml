@@ -1,0 +1,51 @@
+# Initialisation des volumes, avant le premier démarrage. Lancé par init.sh, avec deploy/compose/.env.
+name: predops-bootstrap
+
+x-s3-env: &s3-env
+  S3_ENDPOINT_URL: http://s3-storage:9000
+  AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+  AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION}
+  S3_MLFLOW_BUCKET: ${S3_MLFLOW_BUCKET}
+
+services:
+  s3-storage:
+    image: rustfs/rustfs:${RUSTFS_VERSION}
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+      RUSTFS_VOLUMES: /data
+    volumes:
+      - s3_data:/data
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://127.0.0.1:9000/health" ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  dataprep:
+    image: ${IMAGE_REPO}:dataprep-${IMAGE_TAG}
+    user: "${AIRFLOW_UID}:0"
+    environment: *s3-env
+    volumes:
+      - dvc_data:${WORKDIR}/dvc_data
+      - ${PROJECT_DIR}:/host_repo:ro
+
+  dvc:
+    image: ${IMAGE_REPO}:dvc-${IMAGE_TAG}
+    user: "${AIRFLOW_UID}:0"
+    volumes:
+      - dvc_data:${WORKDIR}/dvc_data
+      - logs_and_reports:${WORKDIR}/logs_and_reports
+      - airflow_vol:${WORKDIR}/airflow_vol
+      - ${PROJECT_DIR}:/host_repo:ro
+
+volumes:
+  s3_data:
+    name: predops_s3_data
+  dvc_data:
+    name: predops_dvc_data
+  logs_and_reports:
+    name: predops_logs_and_reports
+  airflow_vol:
+    name: predops_airflow_vol

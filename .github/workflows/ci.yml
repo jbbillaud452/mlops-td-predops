@@ -1,17 +1,17 @@
-# CI part of CI/CD/CT: every push runs the fast tests and checks the image builds.
+# CI : vérifie le bootstrap (scripts shell, configuration compose). Les images ne sont pas construites
+# ici : elles sont publiées sur ghcr.io par la CI des mainteneurs.
 name: ci
 on: [push, pull_request]
 jobs:
-  test:
+  bootstrap:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - run: pip install -r requirements.txt
-      - run: python -m pytest -q
-  image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker compose build airflow
+      - name: Scripts shell
+        run: |
+          bash -n start.sh bootstrap/init.sh
+          shellcheck -S error start.sh bootstrap/init.sh
+      - name: Configuration compose
+        run: |
+          cp deploy/compose/.env.example deploy/compose/.env
+          docker compose --env-file deploy/compose/.env -f bootstrap/docker-compose.yml config -q

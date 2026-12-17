@@ -1,0 +1,7 @@
+# Données versionnées : lues par le bootstrap, le DAG de backup et le lineage
+data/raw/energy.csv.dvc
+data/dataset.dvc
+data/preprocessed.dvc
+data/mlflow-artifacts.dvc
+data/pg_backups.dvc
+data/logs_and_reports.tar.gz.dvc
