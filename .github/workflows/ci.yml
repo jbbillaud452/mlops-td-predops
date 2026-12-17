@@ -13,5 +13,5 @@ jobs:
           shellcheck -S error start.sh bootstrap/init.sh
       - name: Configuration compose
         run: |
-          cp deploy/compose/.env.example deploy/compose/.env
+          sed "s|^PROJECT_DIR=.*|PROJECT_DIR=$PWD|" deploy/compose/.env.example > deploy/compose/.env
           docker compose --env-file deploy/compose/.env -f bootstrap/docker-compose.yml config -q
