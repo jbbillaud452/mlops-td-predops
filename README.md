@@ -19,9 +19,8 @@ start (images and data are downloaded).
 ./start.sh --build    # maintainers: builds every image from the sources instead
 ```
 
-The images come from the repository's container registry (`IMAGE_REPO`, ghcr.io): only the `develop`
-branch of the maintainers' private repository builds and publishes them in CI. `main`, the version students clone,
-and the `ensta/*` branches only pull them. Nothing to build on the students' side.
+The images come from the repository's container registry (`IMAGE_REPO`, ghcr.io): the maintainers publish
+them, matching the version you cloned. Nothing to build on your side.
 
 Then, in Airflow, unpause **energy_monitoring** (paused at creation, for the lab) and run
 **energy_create_dataset**: it triggers **energy_monitoring**, which finds no champion and triggers
