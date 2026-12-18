@@ -1,0 +1,336 @@
+name: predops
+
+x-airflow-common:
+  &airflow-common
+  image: ${IMAGE_REPO}:airflow-${IMAGE_TAG}
+  environment:
+    &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${AIRFLOW_DB}
+    AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false' # DAGs sans planning : seul un déclenchement les lance
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?lancer start.sh, qui le genere}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
+    AIRFLOW__METRICS__STATSD_ON: 'true'
+    AIRFLOW__METRICS__STATSD_HOST: statsd-exporter
+    AIRFLOW__METRICS__STATSD_PORT: '8125'
+    AIRFLOW__METRICS__STATSD_PREFIX: airflow
+    AIRFLOW_CONFIG: /opt/airflow/config/airflow.cfg
+    # --- transmis aux conteneurs lancés par les DAGs (voir common_task.py) ---
+    PROJECT_DIR: ${PROJECT_DIR}
+    WORKDIR: ${WORKDIR}
+    AIRFLOW_UID: ${AIRFLOW_UID}
+    DOCKER_GID: ${DOCKER_GID}
+    IMAGE_REPO: ${IMAGE_REPO}
+    IMAGE_TAG: ${IMAGE_TAG}
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    MLFLOW_DB: ${MLFLOW_DB}
+    AIRFLOW_DB: ${AIRFLOW_DB}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+    S3_SECRET_KEY: ${S3_SECRET_KEY}
+    S3_MLFLOW_BUCKET: ${S3_MLFLOW_BUCKET}
+    AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION}
+  volumes:
+    - ${PROJECT_DIR}/deploy/airflow/dags:/opt/airflow/dags
+    - ${PROJECT_DIR}/deploy/airflow/config:/opt/airflow/config
+    - ${PROJECT_DIR}/deploy/airflow/plugins:/opt/airflow/plugins
+    - ${PROJECT_DIR}/deploy/airflow/logs:/opt/airflow/logs
+    - ${PROJECT_DIR}/deploy/compose:/opt/airflow/compose:ro
+    - /var/run/docker.sock:/var/run/docker.sock # indispensable pour exécuter des DockerOperators
+  user: "${AIRFLOW_UID}:0"
+  group_add:
+    - "${DOCKER_GID}"
+  depends_on:
+    &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+
+services:
+  # =========================================================
+  # 🧠 Base de données Postgres (MLflow + Airflow)
+  # =========================================================
+  postgres:
+    image: postgres:17
+    container_name: predops-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  # =========================================================
+  # 🪣 Stockage S3 (RustFS) : API :9000, console :9001
+  # =========================================================
+  s3-storage:
+    image: rustfs/rustfs:${RUSTFS_VERSION}
+    container_name: predops-s3-storage
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - s3_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://127.0.0.1:9000/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # =========================================================
+  # 🧠 MLflow Tracking Server (UI + REST API)
+  # =========================================================
+  mlflow-server:
+    image: ${IMAGE_REPO}:mlflow-${IMAGE_TAG}
+    container_name: predops-mlflow-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-storage:
+        condition: service_healthy
+    ports:
+      - "5000:5000"
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION}
+      MLFLOW_S3_ENDPOINT_URL: http://s3-storage:9000
+    command: >
+      mlflow server
+      --backend-store-uri postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${MLFLOW_DB}
+      --host 0.0.0.0
+      --port 5000
+      --workers 2
+      --default-artifact-root s3://${S3_MLFLOW_BUCKET}/
+      --allowed-hosts "*"
+    restart: unless-stopped
+
+  # =========================================================
+  # 🔍 DRIFT DETECTOR (Evidently)
+  # =========================================================
+  drift-detector:
+    image: ${IMAGE_REPO}:drift-detector-${IMAGE_TAG}
+    container_name: predops-drift-detector
+    ports:
+      - "8003:8003"
+    environment:
+      MODEL_SERVING_URL: http://model-serving:8002
+      WORKDIR: ${WORKDIR}
+    volumes:
+      - logs_and_reports:${WORKDIR}/evidently
+    restart: unless-stopped
+    healthcheck: # images python slim : pas de curl
+      test: [ "CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8003/health')" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # =========================================================
+  # 🟦 PROMETHEUS + relais StatsD d'Airflow
+  # =========================================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: predops-prometheus
+    volumes:
+      - ${PROJECT_DIR}/deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  statsd-exporter:
+    image: prom/statsd-exporter:latest
+    container_name: predops-statsd-exporter
+    ports:
+      - "9102:9102"
+    command:
+      - "--statsd.listen-udp=:8125"
+      - "--web.listen-address=:9102"
+
+  # =========================================================
+  # 🟩 GRAFANA (Dashboards)
+  # =========================================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: predops-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ${PROJECT_DIR}/deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+
+  # =========================================================
+  # 🟦 MODEL-SERVING (API de prévision, image construite par le DAG energy_train_model)
+  # Le profil évite de bloquer `up -d` tant qu'aucun modèle n'a été promu.
+  # =========================================================
+  model-serving:
+    image: ${IMAGE_REPO}:energy-model-latest
+    container_name: predops-model-serving
+    profiles: [ "serving" ]
+    pull_policy: never # image toujours construite localement
+    ports:
+      - "8002:8002"
+    environment:
+      BENTOML_PORT: "8002"
+      BENTOML_HOST: 0.0.0.0
+      BENTOML_DO_NOT_TRACK: "True"
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8002/healthz')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # =========================================================
+  # 🟧 API GATEWAY (prévisions + déclenchement des DAGs)
+  # =========================================================
+  api-gateway:
+    image: ${IMAGE_REPO}:api-gateway-${IMAGE_TAG}
+    container_name: predops-api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      AIRFLOW_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME}
+      AIRFLOW_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD}
+    restart: unless-stopped
+
+  # =========================================================
+  # 🔐 AUTH SERVICE + 🌐 REVERSE PROXY (point d'entrée sécurisé)
+  # =========================================================
+  auth-service:
+    image: ${IMAGE_REPO}:auth-service-${IMAGE_TAG}
+    container_name: predops-auth-service
+    restart: unless-stopped
+
+  reverse-proxy:
+    image: ${IMAGE_REPO}:reverse-proxy-${IMAGE_TAG}
+    container_name: predops-reverse-proxy
+    ports:
+      - "8085:80"
+    depends_on:
+      - auth-service
+      - drift-detector
+    restart: unless-stopped
+
+  # =========================================================
+  # 🖥️ STREAMLIT
+  # =========================================================
+  streamlit-dashboard:
+    image: ${IMAGE_REPO}:streamlit-${IMAGE_TAG}
+    container_name: predops-streamlit-dashboard
+    ports:
+      - "8501:8501"
+    depends_on:
+      - mlflow-server
+      - reverse-proxy
+    restart: unless-stopped
+
+  # =========================================================
+  # ⚙️ Airflow
+  # =========================================================
+  airflow-dag-processor:
+    <<: *airflow-common
+    container_name: predops-airflow-dag-processor
+    command: dag-processor
+    healthcheck:
+      test: [ "CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"' ]
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-apiserver:
+    <<: *airflow-common
+    container_name: predops-airflow-apiserver
+    command: api-server
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: [ "CMD", "curl", "--fail", "http://localhost:8080/api/v2/version" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: predops-airflow-scheduler
+    command: scheduler
+    healthcheck:
+      test: [ "CMD", "curl", "--fail", "http://localhost:8974/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Migration de la base, création de l'utilisateur, airflow.cfg par défaut et droits des dossiers montés
+  airflow-init:
+    <<: *airflow-common
+    container_name: predops-airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -ec
+      - |
+        mkdir -p /opt/airflow/{logs,dags,plugins,config}
+        /entrypoint airflow version
+        /entrypoint airflow config list >/dev/null
+        chown -R "${AIRFLOW_UID}:0" /opt/airflow/{logs,dags,plugins,config}
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: 'true'
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME}
+      _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD}
+    user: "0:0"
+
+networks:
+  default:
+    name: predops-network # utilisé par les DockerOperators
+
+# Préfixés : Rakuten-DS utilise pgdata, dvc_data, airflow_vol...
+volumes:
+  pgdata:              # créé vide au premier démarrage : Postgres s'initialise seul
+    name: predops_pgdata
+  # Créés et remplis par bootstrap/
+  s3_data:
+    name: predops_s3_data
+    external: true
+  logs_and_reports:
+    name: predops_logs_and_reports
+    external: true

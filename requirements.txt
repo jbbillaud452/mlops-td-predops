@@ -1,0 +1,17 @@
+# Environnement de développement et de CI (Python 3.12). Chaque image a son propre requirements.txt
+# dans docker/<service>/ ; garder les versions alignées.
+pandas==2.3.3        # evidently 0.7 ne supporte pas pandas 3 (les autres images sont en 3.1.2)
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+statsmodels==0.15.0
+mlflow==3.18.1
+evidently==0.7.23
+bentoml==1.4.40
+boto3==1.45.1
+requests==2.34.2
+fastapi==0.168.1
+httpx==0.29.0
+prometheus-client==0.27.0
+pytest==9.2.0
+moto[server]==5.2.7         # faux serveur S3 pour les tests

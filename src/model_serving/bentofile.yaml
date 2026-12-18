@@ -1,0 +1,20 @@
+service: "service:EnergyForecaster"
+
+include:
+  - "service.py"
+  - "bento_requirements.txt"
+  - "bento_model_tag.txt"
+  - "metrics_energy.json"
+
+models:
+  - "__MODEL_TAG__"
+
+python:
+  requirements_txt: "bento_requirements.txt"
+
+docker:
+  base_image: "python:3.12-slim"
+
+labels:
+  project: "predops"
+  module: "energy-serving"

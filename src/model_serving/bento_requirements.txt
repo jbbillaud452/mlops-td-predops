@@ -1,0 +1,7 @@
+statsmodels==0.15.0
+pandas==3.1.2          # même version que le trainer, qui pickle le modèle
+numpy==2.5.5
+scipy==1.18.1
+prometheus-client==0.27.0
+fastapi==0.168.1
+pyarrow==26.0.1        # pandas 3 (trainer) pickle ses chaînes en pyarrow : nécessaire pour charger le modèle

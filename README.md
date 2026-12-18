@@ -1,60 +1,135 @@
-# PredOps — Energy consumption forecasting, MLOps lab
+# PredOps — Energy consumption forecasting, MLOps stack
 
-Forecast the daily peak of electricity consumption in France and keep the forecast reliable over time:
-versioned data, scheduled retraining, model tracking, drift detection and automated deployment.
+Daily electricity consumption forecasting (seasonal ARIMA) on the same MLOps architecture as
+Rakuten-DS: Airflow orchestrates one container per step and retrains every week, MLflow tracks the runs and
+keeps the best model under the `champion` alias, Evidently watches for model and data drift, and BentoML
+builds and serves the promoted model as a Docker image. GitHub Actions runs the CI.
 
-This branch is the student version of the lab. For now it contains **the bootstrap only**: it prepares the
-data and the storage the rest of the lab builds on. The deployment stack (Airflow, MLflow, BentoML,
-Evidently, monitoring) will be added to this branch later. The instructions are in [LAB.md](LAB.md).
-
-## Requirements
-
-- Docker with the compose plugin. On Windows, Docker Desktop with the WSL integration enabled, and the
-  repository cloned inside WSL, not under `/mnt/c`.
-- About 8 GB of RAM for Docker.
-- Network access for the first start: the images and the data are downloaded.
-- Git, and write access to this repository to push your branch.
+> The lab itself is in [LAB.md](LAB.md). `docs/airflow.md`, `docs/evidently.md` and `docs/cicdct.md` still describe the previous single-image stack.
 
 ## Start
 
+Requirements: Docker with the compose plugin, ~8 GB of RAM for Docker, and network access for the first
+start (images and data are downloaded).
+
 ```bash
-git clone https://github.com/jbbillaud452/mlops-td-predops.git
-cd mlops-td-predops
-git switch -c ensta/<your-name>
-./start.sh
+./start.sh            # pulls the images, initialises volumes on first run, starts everything
+./start.sh --build    # maintainers: builds every image from the sources instead
 ```
 
-`start.sh` pulls the images, then runs the bootstrap once (it is skipped on later runs):
+The images come from the repository's container registry (`IMAGE_REPO`, ghcr.io): only the `develop`
+branch of the maintainers' private repository builds and publishes them in CI. `main`, the version students clone,
+and the `ensta/*` branches only pull them. Nothing to build on the students' side.
 
-1. a Git repository with DVC is created in the `predops_dvc_data` Docker volume, with a DVC remote on disk;
-2. the daily consumption peak published by RTE is downloaded from ODRÉ (open data, Licence Ouverte 2.0) and
-   versioned with DVC as `data/raw/energy.csv`;
-3. the S3 buckets (`raw`, `dataset`, `preprocessed`, `mlflow-artifacts`) are created in RustFS, and the
-   raw data is copied into `raw`.
+Then, in Airflow, unpause **energy_monitoring** (paused at creation, for the lab) and run
+**energy_create_dataset**: it triggers **energy_monitoring**, which finds no champion and triggers
+**energy_train_model**, which builds the model image and starts `model-serving`. To retrain every week, unpause **energy_weekly_ingest** (paused at
+creation, since it needs the dataset).
 
-No account or token is needed. The images are public: they are built by the maintainers' CI and published
-to `ghcr.io/jbbillaud452/mlops-td-predops`. Nothing is built on your machine.
+| Service | URL | Login |
+|---------|-----|-------|
+| Streamlit dashboard | http://localhost:8501 | |
+| Airflow | http://localhost:8080 | airflow / airflow |
+| MLflow | http://localhost:5000 | |
+| S3 console (RustFS) | http://localhost:9001/rustfs/console/ | `S3_ACCESS_KEY` / `S3_SECRET_KEY` in `deploy/compose/.env` |
+| Drift detector | http://localhost:8003 | |
+| Grafana / Prometheus | http://localhost:3000 / http://localhost:9090 | |
+| API gateway | http://localhost:8000/docs | |
+| Model serving | http://localhost:8002 | |
+| Secured entry point | http://localhost:8085 | header `token`: 456 (user), 123 (admin) |
 
-## Files
+The ports are the same as Rakuten-DS, so the two stacks cannot run at the same time. Their volumes,
+containers and network have different names, so their data never mixes.
 
-| Path | Role |
-|------|------|
-| `start.sh` | Entry point: configuration, image pull, bootstrap |
-| `bootstrap/init.sh` | The bootstrap steps |
-| `bootstrap/docker-compose.yml` | The containers used by the bootstrap: RustFS (S3), dataprep, DVC |
-| `deploy/compose/.env.example` | Settings, copied to `deploy/compose/.env` on the first start |
-| `.dvc/dvc_tracking_list.txt` | The paths DVC versions during the lab |
+## DAGs
 
-## Start again from scratch
+| DAG | Steps |
+|-----|-------|
+| `energy_create_dataset` | raw → dataset (the first 40 % of the series) → preprocessing |
+| `energy_weekly_ingest` | `@weekly`: append the next 7 days from raw → preprocessing |
+| `energy_enrich_dataset` | append the next `n_days` (60) from raw → preprocessing. `drift_kind` simulates a drift: `level`, `trend`, `noise`, `heatwave` |
+| `energy_monitoring` | evaluate the champion on the days it never saw (model drift) and ask the drift detector about the data (data drift) → `retrain` (triggers `energy_train_model`), `alert` or `ok` |
+| `energy_train_model` | lineage → train → compare with the champion → build, redeploy and register as `champion`, or keep |
+| `energy_backup_pipeline` | S3 buckets, reports and databases → `dvc add`, git commit, `dvc push` |
+
+Every preprocessing step emits the `preprocessed` asset, which triggers `energy_monitoring`: after a
+creation, an enrichment, or each weekly ingestion. Training only runs when monitoring asks for it, or by hand.
+
+The new model is promoted if its MAE does not regress and its RMSE and MAPE stay within 2 %. Both
+models are scored on **the same last 30 days**: metrics logged by two runs are not comparable once the data has changed.
+These scores are logged in the candidate's run (`champion_*`, `same_window_*`, `promoted`). A promoted model
+becomes a version of `energy_forecaster` in the MLflow registry, with the `champion` alias.
+
+Drift, at each monitoring run (logged in the MLflow experiment `energy_monitoring`, Evidently report included):
+- **model**: the champion's MAE on the last days it never saw (30 at most) against its MAE on its own test
+  window, from its run. More than +20 % (`model_drift_threshold`) is a model drift;
+- **data**: the last 30 days against the same 30 days one year earlier (364 days, same weekdays), each
+  numeric column with a Kolmogorov-Smirnov test at p < 0.001 (Evidently `DataDriftPreset`): at 0.05, the
+  year-on-year growth of the synthetic series alone flags a drift one time in four. Comparing the same season
+  keeps winter from looking like a drift. Logged in MLflow as `data_drift_*`.
+
+DAGs can also be triggered through the gateway:
 
 ```bash
-docker volume rm predops_dvc_data predops_s3_data predops_logs_and_reports predops_airflow_vol
-./start.sh
+curl -X POST localhost:8000/pipelines/enrich_dataset -H 'Content-Type: application/json' \
+     -d '{"conf": {"drift_kind": "level", "magnitude": 0.2}}'
+curl -X POST localhost:8085/predict -H 'token: 456' -H 'Content-Type: application/json' -d '{"horizon": 7}'
+```
+
+## Layout
+
+```
+start.sh                 entry point
+bootstrap/               first-run initialisation of the volumes (Git + DVC raw data, buckets)
+deploy/
+  compose/               docker-compose.yml, .env.example (start.sh creates .env)
+  airflow/dags/          the five DAGs, shared tasks in common_task.py
+  monitoring/            Prometheus, Grafana
+  streamlit/             dashboard
+docker/                  one folder per image, docker-images-build.sh
+src/
+  data_module/           series: synthetic data, splits, drift simulation, data contract
+  models_module/         ARIMA: fit, forecast, metrics
+  pipeline_steps/        scripts run by the DAG containers
+  model_serving/         BentoML service and its build
+  utils/                 S3 sync, DVC lineage
+tests/
 ```
 
 ## Data
 
-Daily peak of gross electricity consumption in France, with the daily average and reference
-temperatures, from 2012: RTE, published on ODRÉ
-([pic-journalier-consommation-brute](https://odre.opendatasoft.com/explore/dataset/pic-journalier-consommation-brute/)),
-Licence Ouverte 2.0.
+The default series is real: the **daily peak of gross electricity consumption in France** (RTE, published
+by [ODRÉ](https://odre.opendatasoft.com/explore/dataset/pic-journalier-consommation-brute/) under the
+Licence Ouverte 2.0, also on data.gouv.fr), in GW, with the national mean temperature. The bootstrap
+downloads it all, from 2012 (about 5,400 days). It contains real drifts: Covid in 2020, energy sobriety from 2022.
+
+To use another series, put it in `data/energy.csv` **before the first start** (hourly or daily, at least two
+and a half years) and set `DATE_COL` and `TARGET` in `src/data_module/energy_data.py`. Without network
+access, the bootstrap falls back to a synthetic series of the same shape.
+
+The model is fixed for the lab: a seasonal ARIMA (2,0,1)×(1,1,1,7), chosen by backtesting on this series
+(MAE about 4 % over 30 days, no convergence failure). The lab is about everything around it.
+
+The bootstrap versions the raw series in a Git + DVC repository inside the `predops_dvc_data` volume, with
+a DVC remote on disk: no account is needed. As in Rakuten-DS, `energy_create_dataset` keeps the first 40 %
+of the series (`INITIAL_SHARE`, 2012 to mid-2017 for RTE) as the initial dataset, split into train and test
+by the training step. The rest is revealed by the enrichment and the weekly ingestion, through Covid (2020)
+and the energy sobriety (from 2022). Backups stay in the Docker volumes; your code goes to your own branch
+`ensta/<name>` with `git push`.
+
+## Development
+
+```bash
+pip install -r requirements.txt && python -m pytest -q
+# src/ is bind-mounted into the trainer and dataprep containers (PROJECT_DIR): no rebuild after a change.
+# The images embed src/ at build time, for production.
+```
+
+## Stop and reset
+
+```bash
+cd deploy/compose && docker compose --profile serving down
+# Erase all data, runs and models:
+docker volume rm predops_{pgdata,s3_data,dvc_data,logs_and_reports,airflow_vol}
+docker image rm jbbillaud/predops:energy-model-latest
+```

@@ -1,0 +1,7 @@
+# Seuls le code et les fichiers d'image entrent dans le contexte de build
+*
+!src
+!docker
+!deploy/streamlit
+**/__pycache__
+**/.env
