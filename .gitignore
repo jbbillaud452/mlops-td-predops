@@ -228,10 +228,6 @@ __marimo__/
 !/data/README.md
 !/data/**/*.dvc
 /mlruns/
-/mlflow/
-/bentoml/
-/traces/
-/reports/
 /training_exports/
 /deploy/airflow/config/
 /deploy/airflow/plugins/
