@@ -88,6 +88,6 @@ Interpretation:
 
 Decision:
 
-Q15. Q16.
+Q15. Q16. Q17. Q18.
 
-Q17. My retraining rule:
+Q19. My retraining rule:

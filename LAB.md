@@ -174,7 +174,8 @@ The preprocessing triggers the monitoring. In MLflow, experiment **energy_monito
 metrics, `eval/champion_unseen.png`, and the Evidently report `evidently/data_drift.html`.
 
 **Questions**
-11. Which branch was taken? Justify it from the metrics of the monitoring run.
+11. Which branch was taken? Justify it from the metrics of the monitoring run. Look at the consumption in
+    early February 2018 in `eval/champion_unseen.png`: was there no drift at all? Was the candidate promoted?
 12. Why is the reference window the same days **one year earlier**, and not the 30 days just before?
     What would happen in November with the 30 days just before?
 13. With 30 points per window, how small a shift can a K-S test detect? What does it mean for `p < 0.001`?
@@ -202,11 +203,16 @@ Use the MLflow charts: in **energy_monitoring**, plot `champion_unseen_mae` and 
 runs; in **energy_forecast_arima**, compare `champion_mae` and `same_window_mae` of the triggered trainings.
 
 **Questions**
-15. Which drifts hurt this model, and which do not? Why does the heatwave barely matter to an ARIMA that
-    does not use the temperature?
-16. Scenario 4 has no drift. What did the pipeline do, and was it right? What stopped a bad promotion?
-17. Propose a better retraining rule than `decide_action`, and say which scenario it would have handled
-    better, with numbers.
+15. Why does the heatwave barely matter to an ARIMA that does not use the temperature?
+16. The noise triggered a retraining, but the candidate was not promoted. Could any retraining fix noise?
+    Was the retraining useful?
+17. The level shift was detected as a data drift, yet the champion's MAE went **down**. Compare the season
+    of the champion's test window (its `data_end`) with the season of the unseen days. What does the model
+    drift check really compare?
+18. Scenario 4 has no simulated drift, yet the champion's MAE more than doubled and the candidate was
+    promoted. Was it right? Compare with Part 3, where the candidate was not promoted.
+19. Propose a better retraining rule than `decide_action` (reference window, metric, threshold), and say
+    which scenario it would have handled better, with numbers.
 
 ---
 
