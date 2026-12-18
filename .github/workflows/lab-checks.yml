@@ -1,7 +1,8 @@
-# Vérifications du TD, à la demande : onglet Actions → lab-checks → Run workflow, puis choisir sa branche
-# (ensta/<nom>). Rien ne se lance tout seul. Les mêmes commandes tournent en local (voir LAB.md).
+# Vérifications du TD, à la demande, dans le fork de l'étudiant : onglet Actions (à activer une fois dans
+# un fork), lab-checks → Run workflow, puis choisir sa branche. Rien ne se lance tout seul. Les mêmes
+# commandes tournent en local (voir LAB.md).
 #
-# Pas de secret ici : les étudiants peuvent pousser sur ce dépôt. La notation (tests supplémentaires,
+# Pas de secret ici : ce fichier tourne dans les forks des étudiants. La notation (tests supplémentaires,
 # traces MLflow) se fait à part, par les encadrants.
 name: lab-checks
 on: workflow_dispatch

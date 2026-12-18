@@ -225,16 +225,22 @@ runs; in **energy_forecast_arima**, compare `champion_mae` and `same_window_mae`
 
 ## Part 5 — Wrap-up (5 min)
 
-Export your MLflow runs (they are part of the assessment), then commit your code, `REPORT.md` and the
-export, and push them to your branch:
+You work in **your own fork** of this repository (**Fork** button on GitHub, then clone your fork). Export
+your MLflow runs (they are part of the assessment), then commit your code, `REPORT.md` and the export, and
+push them to your fork:
 
 ```bash
 python tools/export_mlflow.py          # writes evidence/mlflow_runs.json
-git checkout -b ensta/<your-name>
-git add -A && git commit -m "lab: <your-name>" && git push -u origin ensta/<your-name>
+git checkout -b lab
+git add -A && git commit -m "lab: <your-name>" && git push -u origin lab
 ```
 
-Then run **lab-checks** on your branch (Actions tab) and fix what it reports.
+Then:
+1. In your fork, open the **Actions** tab and enable workflows (once: GitHub disables them in forks), run
+   **lab-checks** on the branch `lab`, and fix what it reports.
+2. Open a **pull request** from your branch `lab` to `main` of the original repository, titled
+   `Lab: <First name> <Last name>`. It is your submission: it will be graded, never merged. You can keep
+   pushing to `lab` until the deadline: the pull request follows.
 
 ---
 

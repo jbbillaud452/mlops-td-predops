@@ -44,5 +44,7 @@ To start over from a clean stack (runs, models, data and Airflow history erased,
 
 ## Submission
 
-Your work goes to your branch `ensta/<your-name>`: your code, `REPORT.md` and `evidence/mlflow_runs.json`.
-In the Actions tab, **lab-checks** checks your branch on demand.
+Work in your own fork. Your submission is a pull request to `main` of this repository, titled
+`Lab: <First name> <Last name>`, with your code, `REPORT.md` and `evidence/mlflow_runs.json` (see LAB.md,
+Part 5). It is graded, never merged. In your fork's Actions tab (enable it once), **lab-checks** checks
+your branch on demand.

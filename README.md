@@ -122,8 +122,8 @@ The bootstrap versions the raw series in a Git + DVC repository inside the `pred
 a DVC remote on disk: no account is needed. As in Rakuten-DS, `energy_create_dataset` keeps the first 40 %
 of the series (`INITIAL_SHARE`, 2012 to mid-2017 for RTE) as the initial dataset, split into train and test
 by the training step. The rest is revealed by the enrichment and the weekly ingestion, through Covid (2020)
-and the energy sobriety (from 2022). Backups stay in the Docker volumes; your code goes to your own branch
-`ensta/<name>` with `git push`.
+and the energy sobriety (from 2022). Backups stay in the Docker volumes; your code goes to your fork, and
+you submit it with a pull request.
 
 ## Development
 
