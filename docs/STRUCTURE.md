@@ -39,6 +39,9 @@ The parts to complete are marked `# TODO:`. To list them all: `grep -rn "TODO:" 
 
 To run the tests locally, you need **Python 3.12**.
 
+To start over from a clean stack (runs, models, data and Airflow history erased, your code kept):
+`./reset.sh`, then `./start.sh`.
+
 ## Submission
 
 Your work goes to your branch `ensta/<your-name>`: your code, `REPORT.md` and `evidence/mlflow_runs.json`.

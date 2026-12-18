@@ -11,8 +11,11 @@ builds and serves the promoted model as a Docker image. GitHub Actions runs the 
 
 ## Start
 
-Requirements: Docker with the compose plugin, ~8 GB of RAM for Docker, and network access for the first
-start (images and data are downloaded).
+Requirements: Docker with the compose plugin, network access for the first start (images and data are
+downloaded), and memory: the stack alone uses about 5.5 GB and each training adds 1 to 1.5 GB, so give
+Docker **10 GB or more**. With 8 GB, it works only if nothing else runs, and the tasks fail at random
+(lost connections) as soon as the machine swaps. On Windows (WSL 2), set `memory=10GB` or more in
+`%USERPROFILE%\.wslconfig`, then `wsl --shutdown`.
 
 ```bash
 ./start.sh            # pulls the images, initialises volumes on first run, starts everything
@@ -38,6 +41,10 @@ creation, since it needs the dataset).
 | API gateway | http://localhost:8000/docs | |
 | Model serving | http://localhost:8002 | |
 | Secured entry point | http://localhost:8085 | header `token`: 456 (user), 123 (admin) |
+
+To start over from a clean stack, `./reset.sh` erases everything the pipelines produced (MLflow runs and
+models, S3 buckets, Airflow history, DVC repository, model images) and keeps the code, `REPORT.md` and
+`evidence/`. Then run `./start.sh` again.
 
 The ports are the same as Rakuten-DS, so the two stacks cannot run at the same time. Their volumes,
 containers and network have different names, so their data never mixes.
