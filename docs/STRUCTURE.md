@@ -17,6 +17,8 @@ and every check.
 | **Evidently** | Detect a change in the data | read its drift reports, stored in MLflow | in MLflow, or http://localhost:8003 |
 | **BentoML** | Serve the model in production as an API | check which model answers, before and after a change | http://localhost:8002 |
 
+To go further: [Airflow](airflow.md), [Evidently](evidently.md) and [the CI/CD/CT loop](cicdct.md) in 5 minutes.
+
 ## What matters to you
 
 ```

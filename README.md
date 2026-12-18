@@ -5,7 +5,7 @@ Rakuten-DS: Airflow orchestrates one container per step and retrains every week,
 keeps the best model under the `champion` alias, Evidently watches for model and data drift, and BentoML
 builds and serves the promoted model as a Docker image. GitHub Actions runs the CI.
 
-> The lab itself is in [LAB.md](LAB.md); the repository and its tools are described in [docs/STRUCTURE.md](docs/STRUCTURE.md). `docs/airflow.md`, `docs/evidently.md` and `docs/cicdct.md` still describe the previous single-image stack.
+> The lab itself is in [LAB.md](LAB.md); the repository and its tools are described in [docs/STRUCTURE.md](docs/STRUCTURE.md).
 
 ## Start
 

@@ -7,9 +7,9 @@ A model is trained on yesterday's data and runs on today's. When the data change
 
 | Question | Name | Needs ground truth? | In this lab |
 |----------|------|---------------------|-------------|
-| Do the inputs look different from what the model learned on? | **data drift** (covariate shift) | no | `temperature`, `consumption` distributions |
-| Does the target behave differently? | **target / concept drift** | yes (later) | `level`, `trend` kinds |
-| Is the model still accurate? | **model quality** | yes | MAE of the champion's predictions |
+| Do the inputs look different from what the model learned on? | **data drift** (covariate shift) | no | `temperature` and `consumption`, last 30 days vs the same days one year earlier |
+| Does the target behave differently? | **target / concept drift** | yes (later) | `level`, `trend`, `noise` kinds |
+| Is the model still accurate? | **model quality** | yes | MAE of the champion on the days it never saw |
 
 ## What Evidently is
 
@@ -29,8 +29,8 @@ snapshot.dict()                           # for pipelines: thresholds, alerts, M
 - **Presets** bundle sensible metrics: `DataDriftPreset`, `DataSummaryPreset`, `RegressionPreset`,
   `ClassificationPreset`, and text/LLM evaluations.
 - **Drift detection** picks a statistical test per column automatically. Here it is Kolmogorov–Smirnov for small
-  numeric samples; for large samples it switches to Wasserstein distance, and chi-square / Jensen–Shannon for categorical columns. A column drifts if
-  p < 0.05. The dataset drifts if at least 50% of columns drift. Every threshold can be changed.
+  numeric samples; for large samples it switches to Wasserstein distance, and chi-square / Jensen–Shannon for categorical columns. By default a
+  column drifts if p < 0.05 (this lab: 0.001). The dataset drifts if at least 50% of columns drift. Every threshold can be changed.
 - **Outputs**: HTML report, JSON or Python dict, and test suites (pass or fail conditions, handy in CI). The
   optional Evidently UI or Cloud stores snapshots over time as monitoring dashboards.
 
@@ -39,14 +39,15 @@ snapshot.dict()                           # for pipelines: thresholds, alerts, M
 > **Turn "is my model still OK?" into a few lines of code that produce both a human-readable report
 > and machine-readable numbers to act on.**
 
-It is tool-agnostic (plain pandas in, HTML or JSON out). It slots into any orchestrator: here an
-Airflow task whose result gates retraining. It covers data quality, drift and model quality in one
+It is tool-agnostic (plain pandas in, HTML or JSON out). It slots into any orchestrator: here it runs in
+the `drift-detector` service, called by the monitoring step of an Airflow DAG, and its HTML report is stored
+in MLflow next to the metrics. It covers data quality, drift and model quality in one
 consistent API, from notebook exploration to automated checks.
 
 ## Things to keep in mind
 
 - **The reference window is a modelling choice.** For seasonal data, compare with the same season,
-  not with the previous weeks. Otherwise seasonality looks like drift (Question 11 of the lab).
+  not with the previous weeks. Otherwise seasonality looks like drift (Question 12 of the lab).
 - **Statistical drift is not the same as business impact.** Tests on large samples flag tiny, harmless shifts;
   tests on small samples miss real ones. A heatwave is real data drift that barely hurts our MAE.
 - **Ground truth arrives late.** Data drift is a *proxy* you can compute immediately. Model quality
