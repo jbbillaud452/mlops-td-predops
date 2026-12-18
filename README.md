@@ -7,6 +7,8 @@ builds and serves the promoted model as a Docker image. GitHub Actions runs the 
 
 > The lab itself is in [LAB.md](LAB.md); the repository and its tools are described in [docs/STRUCTURE.md](docs/STRUCTURE.md).
 
+![The CI/CD/CT loop of this lab](docs/cicdct_loop.svg)
+
 ## Start
 
 Requirements: Docker with the compose plugin, ~8 GB of RAM for Docker, and network access for the first
