@@ -240,3 +240,8 @@ git add -A && git commit -m "lab: <your-name>" && git push -u origin ensta/<your
 - **Decision**: what you would do, and whether the pipeline did the same.
 
 Answer the numbered questions in the matching sections. A template is given in `REPORT.md`.
+
+**Assessment.** Your branch is assessed on two things: your code (the holes completed, the pipelines
+running, the MLflow runs complete) and your answers. What is judged is your overall understanding of the
+problems: evaluating and comparing models, data drift vs model drift, when to retrain, and the limits of
+the detectors. A short, sourced, well-argued answer is worth more than a long one.
