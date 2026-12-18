@@ -196,6 +196,9 @@ training, if triggered) to finish before the next one.
 | 3 | `drift_kind=level`, `magnitude=0.2` | a sudden shift: a new industrial site |
 | 4 | `drift_kind=none`, `n_days=120` | no drift, but the season changes |
 
+The detectors are not the truth: they are rules, with blind spots. For each scenario, check what they say
+against the data itself (the forecast plots, the season, the Evidently report).
+
 For each one, fill a section of `REPORT.md`: which branch was taken, was the model retrained, was the
 candidate promoted, and did it improve the forecast (MAE of the new champion on the next scenario)?
 
