@@ -17,6 +17,8 @@ You do not write the pipelines from scratch: they are given, with a few holes. Y
 `DockerOperator` and you give a branch its input. The ML code you write is short; most of the work is to
 **run, observe, and explain**. Your explanations go in `REPORT.md` (see [Report](#report)).
 
+The repository and the tools are presented in [docs/STRUCTURE.md](docs/STRUCTURE.md).
+
 Every hole is marked `# TODO:` with its instructions. List them:
 
 ```bash
