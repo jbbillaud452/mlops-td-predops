@@ -14,7 +14,9 @@ DEPLOY=true; [[ -f "$COMPOSE_DIR/docker-compose.yml" ]] || DEPLOY=false
 die() { echo "❌ $*" >&2; exit 1; }
 set_env() { sed -i.bak "s|^$1=.*|$1=$2|" "$ENV_FILE" && rm -f "$ENV_FILE.bak"; }
 
-timeout 20 docker info >/dev/null 2>&1 || die "Docker ne répond pas (Docker Desktop : activer l'intégration WSL)"
+# timeout n'existe pas sur macOS : sans lui, on attend Docker sans limite
+if command -v timeout >/dev/null; then docker_ok() { timeout 20 docker info >/dev/null 2>&1; }; else docker_ok() { docker info >/dev/null 2>&1; }; fi
+docker_ok || die "Docker ne répond pas (Docker Desktop : activer l'intégration WSL)"
 docker compose version >/dev/null 2>&1 || die "plugin docker compose introuvable"
 
 echo "=== Phase A : configuration ==="

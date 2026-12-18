@@ -11,7 +11,9 @@ COMPOSE_DIR="deploy/compose"
 ENV_FILE="$COMPOSE_DIR/.env"
 
 die() { echo "❌ $*" >&2; exit 1; }
-timeout 20 docker info >/dev/null 2>&1 || die "Docker ne répond pas (Docker Desktop figé ? le redémarrer)"
+# timeout n'existe pas sur macOS : sans lui, on attend Docker sans limite
+if command -v timeout >/dev/null; then docker_ok() { timeout 20 docker info >/dev/null 2>&1; }; else docker_ok() { docker info >/dev/null 2>&1; }; fi
+docker_ok || die "Docker ne répond pas (Docker Desktop figé ? le redémarrer)"
 [[ -f "$ENV_FILE" ]] || die "$ENV_FILE introuvable : la stack n'a jamais été lancée, rien à effacer"
 set -a; source "$ENV_FILE"; set +a
 

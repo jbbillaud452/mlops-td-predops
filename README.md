@@ -17,6 +17,10 @@ Docker **10 GB or more**. With 8 GB, it works only if nothing else runs, and the
 (lost connections) as soon as the machine swaps. On Windows (WSL 2), set `memory=10GB` or more in
 `%USERPROFILE%\.wslconfig`, then `wsl --shutdown`.
 
+Linux and macOS work directly. On Windows, clone and run the repository **inside WSL** (Ubuntu terminal,
+not `C:\`): the scripts are in bash and the code is mounted into the containers by its Linux path. The
+images are built for `amd64`: on an Apple Silicon Mac, Docker Desktop runs them in emulation, slower.
+
 ```bash
 ./start.sh            # pulls the images, initialises volumes on first run, starts everything
 ./start.sh --build    # maintainers: builds every image from the sources instead
