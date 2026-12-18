@@ -221,9 +221,11 @@ runs; in **energy_forecast_arima**, compare `champion_mae` and `same_window_mae`
 
 ## Part 5 — Wrap-up (5 min)
 
-Commit your code and `REPORT.md`, and push them to your branch:
+Export your MLflow runs (they are part of the assessment), then commit your code, `REPORT.md` and the
+export, and push them to your branch:
 
 ```bash
+python tools/export_mlflow.py          # writes evidence/mlflow_runs.json
 git checkout -b ensta/<your-name>
 git add -A && git commit -m "lab: <your-name>" && git push -u origin ensta/<your-name>
 ```
@@ -241,7 +243,14 @@ git add -A && git commit -m "lab: <your-name>" && git push -u origin ensta/<your
 
 Answer the numbered questions in the matching sections. A template is given in `REPORT.md`.
 
-**Assessment.** Your branch is assessed on two things: your code (the holes completed, the pipelines
-running, the MLflow runs complete) and your answers. What is judged is your overall understanding of the
-problems: evaluating and comparing models, data drift vs model drift, when to retrain, and the limits of
-the detectors. A short, sourced, well-argued answer is worth more than a long one.
+**Assessment.** Your branch is assessed on three things:
+
+| | Points | What |
+|---|---|---|
+| Code | 30 | the holes completed; the repository's tests and additional tests; your DAGs loaded by Airflow |
+| MLflow traces | 20 | `evidence/mlflow_runs.json`: your runs of Parts 1 to 4, the registry, the monitoring runs |
+| `REPORT.md` | 50 | your observations, interpretations and decisions, and your answers to the questions |
+
+The report weighs the most: what is judged is your overall understanding of the problems (evaluating
+and comparing models, data drift vs model drift, when to retrain, the limits of the detectors). A short,
+sourced, well-argued answer is worth more than a long one.
