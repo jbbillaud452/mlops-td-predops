@@ -1,0 +1,43 @@
+# Vérifications du TD, à la demande : onglet Actions → lab-checks → Run workflow, puis choisir sa branche
+# (ensta/<nom>). Rien ne se lance tout seul. Les mêmes commandes tournent en local (voir LAB.md).
+#
+# Pas de secret ici : les étudiants peuvent pousser sur ce dépôt. La notation (tests supplémentaires,
+# traces MLflow) se fait à part, par les encadrants.
+name: lab-checks
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  AIRFLOW_IMAGE: ghcr.io/jbbillaud452/mlops-td-predops:airflow-latest
+jobs:
+  tests:
+    name: unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q -p no:warnings
+  dags:
+    name: DAGs loaded by Airflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm --entrypoint python -e PROJECT_DIR=/project \
+            -v "$PWD/deploy/airflow/dags:/dags:ro" -v "$PWD/tools/check_dags.py:/check_dags.py:ro" \
+            "$AIRFLOW_IMAGE" /check_dags.py /dags
+  deliverables:
+    name: deliverables present
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: MLflow export (python tools/export_mlflow.py)
+        run: |
+          if [ ! -s evidence/mlflow_runs.json ]; then
+            echo "::error::evidence/mlflow_runs.json missing, run python tools/export_mlflow.py and commit it"; exit 1
+          fi
+      - name: REPORT.md filled in
+        run: |
+          if grep -q "<your name>" REPORT.md; then echo "::error::REPORT.md still has the template title"; exit 1; fi

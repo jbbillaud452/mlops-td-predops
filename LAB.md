@@ -38,7 +38,9 @@ pip install -r requirements.txt
 python -m pytest -q tests/test_branching.py tests/test_monitoring.py tests/test_model.py tests/test_tracking.py
 ```
 
-They fail with `NotImplementedError` until you complete the matching part.
+They fail with `NotImplementedError` until you complete the matching part. Once your branch is pushed, you
+can also run the same checks on GitHub, on demand: **Actions → lab-checks → Run workflow**, then pick your
+branch. It runs the unit tests, loads your DAGs in Airflow, and checks that your deliverables are there.
 
 ---
 
@@ -229,6 +231,8 @@ python tools/export_mlflow.py          # writes evidence/mlflow_runs.json
 git checkout -b ensta/<your-name>
 git add -A && git commit -m "lab: <your-name>" && git push -u origin ensta/<your-name>
 ```
+
+Then run **lab-checks** on your branch (Actions tab) and fix what it reports.
 
 ---
 
